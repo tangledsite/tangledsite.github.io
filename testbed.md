@@ -51,6 +51,8 @@ either operational or being installed.
 #testbed-map.vp-map-max { position:fixed !important;top:0;left:0;z-index:10000; }
 .vp-fs-btn { display:block;width:30px;height:30px;line-height:30px;text-align:center;font-size:18px;background:white;color:#333;cursor:pointer;text-decoration:none; }
 .vp-fs-btn:hover { background:#f4f4f4; }
+.vp-summary { margin:.8em 0 1em;font-size:.92em;line-height:1.6; }
+.vp-summary b { white-space:nowrap; }
 .sort-arrow { font-size:.75em;margin-left:3px;opacity:.5; }
 </style>
 
@@ -60,6 +62,8 @@ either operational or being installed.
   <span class="badge-cybera">Cybera</span>&nbsp;
   &nbsp;—&nbsp; Click a column header to sort. Click a row to highlight it on the map.
 </p>
+
+<div id="vp-summary" class="vp-summary"></div>
 
 <table class="vp-table" id="vp-table">
 <thead><tr>
@@ -318,6 +322,21 @@ function vpSort(col) {
   });
   vpRender(sorted);
 }
+
+// --- Summary of unique cities, countries and continents ---
+(function() {
+  function uniq(col) {
+    var seen = {};
+    vpSites.forEach(function(s) { seen[s[col]] = true; });
+    return Object.keys(seen).sort(function(a, b) { return a.localeCompare(b); });
+  }
+  var rows = [['Cities', uniq(1)], ['Countries', uniq(2)], ['Continents', uniq(3)]];
+  document.getElementById('vp-summary').innerHTML =
+    '<b>' + vpSites.length + ' sites</b><br>' +
+    rows.map(function(r) {
+      return '<b>' + r[0] + ' (' + r[1].length + '):</b> ' + r[1].join(', ');
+    }).join('<br>');
+})();
 
 // Initial render
 (function() {
