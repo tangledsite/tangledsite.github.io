@@ -41,11 +41,23 @@ either operational or being installed.
 .vp-table td { padding:4px 10px;border-bottom:1px solid #f0f0f0; }
 .vp-table tbody tr:hover td { background:#f5f5f5;cursor:pointer; }
 .vp-table tbody tr.vp-selected td { background:#fff3cd; }
-.vp-dot { width:14px;height:14px;border-radius:50%;border:1px solid;box-sizing:border-box;opacity:.9; }
-.vp-dot.vultr    { background:#007bff;border-color:#0056b3; }
-.vp-dot.melbicom { background:#e67e22;border-color:#b35700; }
-.vp-dot.cybera   { background:#28a745;border-color:#1e7e34; }
-.vp-dot.hl       { background:#ffc107;border-color:#856404;border-width:2px;opacity:1;transform:scale(1.3); }
+.vp-shape { display:block;overflow:visible; }
+.vp-shape .s { stroke-width:1.2;fill-opacity:.9; }
+.vp-shape.vultr .s    { fill:#007bff;stroke:#0056b3; }
+.vp-shape.melbicom .s { fill:#e67e22;stroke:#b35700; }
+.vp-shape.cybera .s   { fill:#28a745;stroke:#1e7e34; }
+.vp-shape.hl          { transform:scale(1.35); }
+.vp-shape.hl .s       { fill:#ffc107;stroke:#856404;stroke-width:2;fill-opacity:1; }
+.vp-shape.inverse .s  { fill:#fff;stroke:none;fill-opacity:1; }
+span > .vp-shape { display:inline-block;vertical-align:-1px;margin-right:5px; }
+.vp-legend { background:white;padding:6px 8px;border-radius:4px;border:1px solid #ccc;font-size:13px;line-height:1.4; }
+.vp-legend-item { display:flex;align-items:center;gap:7px;padding:3px 4px;border-radius:3px;cursor:pointer;user-select:none; }
+.vp-legend-item:hover { background:#f0f0f0; }
+.vp-legend-item .vp-shape { flex:none; }
+.vp-legend-item .n { color:#888;margin-left:auto;padding-left:8px; }
+.vp-legend-hint { color:#888;font-size:11px;padding:2px 4px 0; }
+.vp-off { opacity:.35;text-decoration:line-through; }
+.vp-key-item { cursor:pointer;user-select:none; }
 #testbed-map:fullscreen,
 #testbed-map.vp-map-max { width:100% !important;height:100% !important;margin:0 !important; }
 #testbed-map.vp-map-max { position:fixed !important;top:0;left:0;z-index:10000; }
@@ -57,10 +69,8 @@ either operational or being installed.
 </style>
 
 <p style="margin-top:.5em;">
-  <span class="badge-vultr">Vultr</span>&nbsp;
-  <span class="badge-melbicom">Melbicom</span>&nbsp;
-  <span class="badge-cybera">Cybera</span>&nbsp;
-  &nbsp;—&nbsp; Click a column header to sort. Click a row to highlight it on the map.
+  <span id="vp-key"></span>
+  &nbsp;—&nbsp; Click a provider to show or hide it. Click a column header to sort. Click a row to highlight it on the map.
 </p>
 
 <div id="vp-summary" class="vp-summary"></div>
@@ -166,14 +176,30 @@ var vpSites = [
   ["ca-yeg", "Edmonton",     "Canada",        "North America",  53.5461,-113.4938, "Cybera"]
 ];
 
-// --- Group sites sharing a city, so a popup lists every provider there ---
+// --- Providers: colour AND shape, so they can be told apart without colour ---
+var PROVIDERS = [
+  {name: 'Vultr',    shape: 'circle'},
+  {name: 'Melbicom', shape: 'square'},
+  {name: 'Cybera',   shape: 'triangle'}
+];
+var vpShapeOf = {};
+PROVIDERS.forEach(function(p) { vpShapeOf[p.name] = p.shape; });
+var vpHidden = {};   // provider name -> true when filtered out
+
+function vpShape(provider, size, extraClass) {
+  var body = {
+    circle:   '<circle class="s" cx="7" cy="7" r="6"/>',
+    square:   '<rect class="s" x="1.5" y="1.5" width="11" height="11" rx="1"/>',
+    triangle: '<polygon class="s" points="7,0.8 13.4,12.6 0.6,12.6"/>'
+  }[vpShapeOf[provider]];
+  return '<svg class="vp-shape ' + provider.toLowerCase() + (extraClass ? ' ' + extraClass : '') +
+         '" width="' + size + '" height="' + size + '" viewBox="0 0 14 14" aria-hidden="true">' + body + '</svg>';
+}
+function vpBadge(provider) {
+  return '<span class="badge-' + provider.toLowerCase() + '">' + vpShape(provider, 10, 'inverse') + provider + '</span>';
+}
+function vpVisible(s) { return !vpHidden[s[6]]; }
 function coordKey(s) { return s[4].toFixed(4) + ',' + s[5].toFixed(4); }
-var sitesByCoord = {};
-vpSites.forEach(function(s) {
-  var k = coordKey(s);
-  if (!sitesByCoord[k]) sitesByCoord[k] = [];
-  sitesByCoord[k].push(s);
-});
 
 // --- Map ---
 var map = L.map('testbed-map').setView([20, 10], 2);
@@ -182,41 +208,98 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 18
 }).addTo(map);
 
-// One dot per site, coloured by its provider. Sites in the same city are
-// placed side by side (a fixed pixel offset), so every dot stays visible at any zoom.
+// One marker per visible site. Sites in the same city are placed side by side
+// (a fixed pixel offset), so every marker stays visible at any zoom.
 var DOT = 14, GAP = 13;
-var vpMarkers = vpSites.map(function(s) {
-  var group = sitesByCoord[coordKey(s)];
-  var dx = (group.indexOf(s) - (group.length - 1) / 2) * GAP;
-  var icon = L.divIcon({
-    className: '',
-    html: '<div class="vp-dot ' + s[6].toLowerCase() + '"></div>',
-    iconSize: [DOT, DOT],
-    iconAnchor: [DOT / 2 - dx, DOT / 2],
-    popupAnchor: [dx, -DOT / 2]
+var vpMarkers = [];          // index in vpSites -> marker (null when hidden)
+var vpMarkerLayer = L.layerGroup().addTo(map);
+
+function vpBuildMarkers() {
+  vpMarkerLayer.clearLayers();
+  var groups = {};
+  vpSites.forEach(function(s) {
+    if (!vpVisible(s)) return;
+    var k = coordKey(s);
+    (groups[k] = groups[k] || []).push(s);
   });
-  var m = L.marker([s[4], s[5]], {icon: icon}).addTo(map);
-  var lines = group.map(function(o) { return o[0] + ' &mdash; ' + o[6]; });
-  m.bindPopup('<b>' + s[1] + ', ' + s[2] + '</b><br>' + lines.join('<br>'));
-  return m;
-});
+  vpMarkers = vpSites.map(function(s) {
+    if (!vpVisible(s)) return null;
+    var group = groups[coordKey(s)];
+    var dx = (group.indexOf(s) - (group.length - 1) / 2) * GAP;
+    var icon = L.divIcon({
+      className: '',
+      html: vpShape(s[6], DOT),
+      iconSize: [DOT, DOT],
+      iconAnchor: [DOT / 2 - dx, DOT / 2],
+      popupAnchor: [dx, -DOT / 2]
+    });
+    var m = L.marker([s[4], s[5]], {icon: icon, title: s[1] + ' (' + s[6] + ')'});
+    var lines = group.map(function(o) { return '<span>' + vpShape(o[6], 10) + '</span>' + o[0] + ' &mdash; ' + o[6]; });
+    m.bindPopup('<b>' + s[1] + ', ' + s[2] + '</b><br>' + lines.join('<br>'));
+    vpMarkerLayer.addLayer(m);
+    return m;
+  });
+}
 
 function vpSetHighlight(marker, on) {
-  marker.getElement().firstChild.classList.toggle('hl', on);
+  var el = marker.getElement();
+  if (el) el.firstChild.classList.toggle('hl', on);
   marker.setZIndexOffset(on ? 1000 : 0);
 }
 
+// --- Legend (on the map) and key (above the table): click to show/hide a provider ---
+function vpCount(name) { return vpSites.filter(function(s) { return s[6] === name; }).length; }
+
+var vpLegendEl = null;
 var legend = L.control({position:'bottomright'});
 legend.onAdd = function() {
-  var d = L.DomUtil.create('div','');
-  d.style.cssText = 'background:white;padding:8px 12px;border-radius:4px;border:1px solid #ccc;font-size:13px;line-height:1.9;';
-  d.innerHTML =
-    '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#007bff;margin-right:6px;vertical-align:middle;"></span>Vultr<br>' +
-    '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#e67e22;margin-right:6px;vertical-align:middle;"></span>Melbicom<br>' +
-    '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#28a745;margin-right:6px;vertical-align:middle;"></span>Cybera';
-  return d;
+  vpLegendEl = L.DomUtil.create('div', 'vp-legend');
+  L.DomEvent.disableClickPropagation(vpLegendEl);
+  L.DomEvent.disableScrollPropagation(vpLegendEl);
+  PROVIDERS.forEach(function(p) {
+    var item = L.DomUtil.create('div', 'vp-legend-item', vpLegendEl);
+    item.dataset.provider = p.name;
+    item.setAttribute('role', 'button');
+    item.setAttribute('tabindex', '0');
+    item.title = 'Show/hide ' + p.name;
+    item.innerHTML = vpShape(p.name, 13) + '<span>' + p.name + '</span><span class="n">' + vpCount(p.name) + '</span>';
+    L.DomEvent.on(item, 'click', function() { vpToggleProvider(p.name); });
+    L.DomEvent.on(item, 'keydown', function(e) {
+      if (e.key === 'Enter' || e.key === ' ') { L.DomEvent.preventDefault(e); vpToggleProvider(p.name); }
+    });
+  });
+  var hint = L.DomUtil.create('div', 'vp-legend-hint', vpLegendEl);
+  hint.textContent = 'click to show/hide';
+  return vpLegendEl;
 };
 legend.addTo(map);
+
+(function() {
+  var key = document.getElementById('vp-key');
+  key.innerHTML = PROVIDERS.map(function(p) {
+    return '<span class="vp-key-item" role="button" tabindex="0" title="Show/hide ' + p.name +
+           '" data-provider="' + p.name + '">' + vpBadge(p.name) + '</span>';
+  }).join('&nbsp; ');
+  key.querySelectorAll('.vp-key-item').forEach(function(el) {
+    el.addEventListener('click', function() { vpToggleProvider(el.dataset.provider); });
+    el.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); vpToggleProvider(el.dataset.provider); }
+    });
+  });
+})();
+
+function vpToggleProvider(name) {
+  vpHidden[name] = !vpHidden[name];
+  document.querySelectorAll('[data-provider="' + name + '"]').forEach(function(el) {
+    el.classList.toggle('vp-off', !!vpHidden[name]);
+    el.setAttribute('aria-pressed', vpHidden[name] ? 'false' : 'true');
+  });
+  vpClearSelection();
+  map.closePopup();
+  vpBuildMarkers();
+  vpRefreshTable();
+  vpRenderSummary();
+}
 
 // Fullscreen button. Uses the browser Fullscreen API; where that is missing or
 // refused (e.g. iPhone Safari, embedded browsers) the map fills the window instead.
@@ -270,77 +353,87 @@ var vpSelectedRow = null, vpSelectedMarker = null;
 function vpRender(data) {
   var tbody = document.getElementById('vp-tbody');
   tbody.innerHTML = '';
-  data.forEach(function(s, i) {
+  data.forEach(function(s) {
     var tr = document.createElement('tr');
     tr.dataset.idx = s._origIdx;
-    var badge = {Vultr:    '<span class="badge-vultr">Vultr</span>',
-                 Melbicom: '<span class="badge-melbicom">Melbicom</span>',
-                 Cybera:   '<span class="badge-cybera">Cybera</span>'}[s[6]];
     tr.innerHTML =
       '<td>' + s[0] + '</td>' +
       '<td>' + s[1] + '</td>' +
       '<td>' + s[2] + '</td>' +
       '<td>' + s[3] + '</td>' +
-      '<td>' + badge + '</td>';
+      '<td>' + vpBadge(s[6]) + '</td>';
     tr.addEventListener('click', function() { vpRowClick(this); });
     tbody.appendChild(tr);
   });
 }
 
-function vpRowClick(tr) {
-  // unhighlight previous
+function vpClearSelection() {
   if (vpSelectedRow) vpSelectedRow.classList.remove('vp-selected');
   if (vpSelectedMarker) vpSetHighlight(vpSelectedMarker, false);
+  vpSelectedRow = vpSelectedMarker = null;
+}
 
+function vpRowClick(tr) {
+  vpClearSelection();
   vpSelectedRow = tr;
   tr.classList.add('vp-selected');
   tr.scrollIntoView({block:'nearest', behavior:'smooth'});
 
-  var idx = parseInt(tr.dataset.idx);
-  var marker = vpMarkers[idx];
+  var marker = vpMarkers[parseInt(tr.dataset.idx)];
+  if (!marker) return;
   vpSelectedMarker = marker;
   vpSetHighlight(marker, true);
   map.setView(marker.getLatLng(), Math.max(map.getZoom(), 4), {animate: true});
   marker.openPopup();
 }
 
+// Visible rows, in the current sort order
+function vpRefreshTable() {
+  var rows = [];
+  vpSites.forEach(function(s, i) {
+    if (!vpVisible(s)) return;
+    var c = s.slice(); c._origIdx = i; rows.push(c);
+  });
+  if (vpSortCol >= 0) {
+    var col = vpSortCol;
+    rows.sort(function(a, b) {
+      var va = a[col], vb = b[col];
+      if (typeof va === 'number') return vpSortAsc ? va - vb : vb - va;
+      return vpSortAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+    });
+  }
+  vpRender(rows);
+}
+
 function vpSort(col) {
   if (vpSortCol === col) { vpSortAsc = !vpSortAsc; }
   else { vpSortCol = col; vpSortAsc = true; }
 
-  // update arrows
   document.querySelectorAll('#vp-table .sort-arrow').forEach(function(el) {
     el.textContent = el.id === 'vp-arr-' + col ? (vpSortAsc ? ' ▲' : ' ▼') : '';
   });
-
-  var sorted = vpSites.map(function(s, i) {
-    var copy = s.slice(); copy._origIdx = i; return copy;
-  }).sort(function(a, b) {
-    var va = a[col], vb = b[col];
-    if (typeof va === 'number') return vpSortAsc ? va - vb : vb - va;
-    return vpSortAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
-  });
-  vpRender(sorted);
+  vpClearSelection();
+  vpRefreshTable();
 }
 
-// --- Summary of unique cities, countries and continents ---
-(function() {
+// --- Summary of unique cities, countries and continents (visible providers only) ---
+function vpRenderSummary() {
+  var sites = vpSites.filter(vpVisible);
   function uniq(col) {
     var seen = {};
-    vpSites.forEach(function(s) { seen[s[col]] = true; });
+    sites.forEach(function(s) { seen[s[col]] = true; });
     return Object.keys(seen).sort(function(a, b) { return a.localeCompare(b); });
   }
   var rows = [['Cities', uniq(1)], ['Countries', uniq(2)], ['Continents', uniq(3)]];
   document.getElementById('vp-summary').innerHTML =
-    '<b>' + vpSites.length + ' sites</b><br>' +
+    '<b>' + sites.length + ' sites</b><br>' +
     rows.map(function(r) {
-      return '<b>' + r[0] + ' (' + r[1].length + '):</b> ' + r[1].join(', ');
+      return '<b>' + r[0] + ' (' + r[1].length + '):</b> ' + (r[1].join(', ') || '&mdash;');
     }).join('<br>');
-})();
+}
 
 // Initial render
-(function() {
-  var initial = vpSites.map(function(s, i) { var c = s.slice(); c._origIdx = i; return c; });
-  vpRender(initial);
-})();
+vpBuildMarkers();
+vpRefreshTable();
+vpRenderSummary();
 </script>
