@@ -41,13 +41,18 @@ either operational or being installed.
 .vp-table td { padding:4px 10px;border-bottom:1px solid #f0f0f0; }
 .vp-table tbody tr:hover td { background:#f5f5f5;cursor:pointer; }
 .vp-table tbody tr.vp-selected td { background:#fff3cd; }
+.vp-dot { width:14px;height:14px;border-radius:50%;border:1px solid;box-sizing:border-box;opacity:.9; }
+.vp-dot.vultr    { background:#007bff;border-color:#0056b3; }
+.vp-dot.melbicom { background:#e67e22;border-color:#b35700; }
+.vp-dot.cybera   { background:#28a745;border-color:#1e7e34; }
+.vp-dot.hl       { background:#ffc107;border-color:#856404;border-width:2px;opacity:1;transform:scale(1.3); }
 .sort-arrow { font-size:.75em;margin-left:3px;opacity:.5; }
 </style>
 
 <p style="margin-top:.5em;">
   <span class="badge-vultr">Vultr</span>&nbsp;
   <span class="badge-melbicom">Melbicom</span>&nbsp;
-  <span class="badge-cybera">Cybera (AS15296)</span>&nbsp;
+  <span class="badge-cybera">Cybera</span>&nbsp;
   &nbsp;—&nbsp; Click a column header to sort. Click a row to highlight it on the map.
 </p>
 
@@ -78,7 +83,7 @@ either operational or being installed.
          <li><a href="http://www.isi.edu/home" target="_blank">USC/Information Sciences Institute</a></li>
          <li><a href="https://www.dk-hostmaster.dk/english" target="_blank">DK Hostmaster</a></li>
          <li><a href="https://www.sidnlabs.nl" target="_blank">SIDN Labs</a></li>
-         <li><a href="https://www.cybera.ca/" target="_blank">Cybera</a> (AS15296)</li>
+         <li><a href="https://www.cybera.ca/" target="_blank">Cybera</a></li>
      </ul>
      <br>
      We are also thankful to Nat Morris and John Heidemann for their support.
@@ -168,21 +173,29 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 18
 }).addTo(map);
 
-var styleVultr   = {radius:7, fillColor:'#007bff', color:'#0056b3', weight:1, opacity:1, fillOpacity:.85};
-var styleMelbi   = {radius:7, fillColor:'#e67e22', color:'#b35700', weight:1, opacity:1, fillOpacity:.85};
-var styleCybera  = {radius:7, fillColor:'#28a745', color:'#1e7e34', weight:1, opacity:1, fillOpacity:.85};
-var styleHighlit = {radius:9, fillColor:'#ffc107', color:'#856404', weight:2, opacity:1, fillOpacity:1};
-
-// One marker per site, coloured by its provider
-var providerStyle = {Vultr: styleVultr, Melbicom: styleMelbi, Cybera: styleCybera};
+// One dot per site, coloured by its provider. Sites in the same city are
+// placed side by side (a fixed pixel offset), so every dot stays visible at any zoom.
+var DOT = 14, GAP = 13;
 var vpMarkers = vpSites.map(function(s) {
-  var style = providerStyle[s[6]];
-  var m = L.circleMarker([s[4], s[5]], style).addTo(map);
-  var lines = sitesByCoord[coordKey(s)].map(function(o) { return o[0] + ' &mdash; ' + o[6]; });
+  var group = sitesByCoord[coordKey(s)];
+  var dx = (group.indexOf(s) - (group.length - 1) / 2) * GAP;
+  var icon = L.divIcon({
+    className: '',
+    html: '<div class="vp-dot ' + s[6].toLowerCase() + '"></div>',
+    iconSize: [DOT, DOT],
+    iconAnchor: [DOT / 2 - dx, DOT / 2],
+    popupAnchor: [dx, -DOT / 2]
+  });
+  var m = L.marker([s[4], s[5]], {icon: icon}).addTo(map);
+  var lines = group.map(function(o) { return o[0] + ' &mdash; ' + o[6]; });
   m.bindPopup('<b>' + s[1] + ', ' + s[2] + '</b><br>' + lines.join('<br>'));
-  m._vpOrigStyle = style;
   return m;
 });
+
+function vpSetHighlight(marker, on) {
+  marker.getElement().firstChild.classList.toggle('hl', on);
+  marker.setZIndexOffset(on ? 1000 : 0);
+}
 
 var legend = L.control({position:'bottomright'});
 legend.onAdd = function() {
@@ -191,7 +204,7 @@ legend.onAdd = function() {
   d.innerHTML =
     '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#007bff;margin-right:6px;vertical-align:middle;"></span>Vultr<br>' +
     '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#e67e22;margin-right:6px;vertical-align:middle;"></span>Melbicom<br>' +
-    '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#28a745;margin-right:6px;vertical-align:middle;"></span>Cybera (AS15296)';
+    '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#28a745;margin-right:6px;vertical-align:middle;"></span>Cybera';
   return d;
 };
 legend.addTo(map);
@@ -223,7 +236,7 @@ function vpRender(data) {
 function vpRowClick(tr) {
   // unhighlight previous
   if (vpSelectedRow) vpSelectedRow.classList.remove('vp-selected');
-  if (vpSelectedMarker) vpSelectedMarker.setStyle(vpSelectedMarker._vpOrigStyle);
+  if (vpSelectedMarker) vpSetHighlight(vpSelectedMarker, false);
 
   vpSelectedRow = tr;
   tr.classList.add('vp-selected');
@@ -232,8 +245,7 @@ function vpRowClick(tr) {
   var idx = parseInt(tr.dataset.idx);
   var marker = vpMarkers[idx];
   vpSelectedMarker = marker;
-  marker.setStyle(styleHighlit);
-  marker.bringToFront();
+  vpSetHighlight(marker, true);
   map.setView(marker.getLatLng(), Math.max(map.getZoom(), 4), {animate: true});
   marker.openPopup();
 }
