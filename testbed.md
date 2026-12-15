@@ -46,6 +46,11 @@ either operational or being installed.
 .vp-dot.melbicom { background:#e67e22;border-color:#b35700; }
 .vp-dot.cybera   { background:#28a745;border-color:#1e7e34; }
 .vp-dot.hl       { background:#ffc107;border-color:#856404;border-width:2px;opacity:1;transform:scale(1.3); }
+#testbed-map:fullscreen,
+#testbed-map.vp-map-max { width:100% !important;height:100% !important;margin:0 !important; }
+#testbed-map.vp-map-max { position:fixed !important;top:0;left:0;z-index:10000; }
+.vp-fs-btn { display:block;width:30px;height:30px;line-height:30px;text-align:center;font-size:18px;background:white;color:#333;cursor:pointer;text-decoration:none; }
+.vp-fs-btn:hover { background:#f4f4f4; }
 .sort-arrow { font-size:.75em;margin-left:3px;opacity:.5; }
 </style>
 
@@ -209,6 +214,51 @@ legend.onAdd = function() {
 };
 legend.addTo(map);
 
+// Fullscreen button. Uses the browser Fullscreen API; where that is missing or
+// refused (e.g. iPhone Safari, embedded browsers) the map fills the window instead.
+var mapEl = document.getElementById('testbed-map');
+function vpSetMaximized(on) {
+  mapEl.classList.toggle('vp-map-max', on);
+  map.invalidateSize();
+}
+(function() {
+  var fsControl = L.control({position:'topleft'});
+  fsControl.onAdd = function() {
+    var wrap = L.DomUtil.create('div', 'leaflet-bar');
+    var btn = L.DomUtil.create('a', 'vp-fs-btn', wrap);
+    btn.href = '#';
+    btn.title = 'Toggle fullscreen';
+    btn.setAttribute('role', 'button');
+    btn.innerHTML = '&#x26F6;';
+    L.DomEvent.disableClickPropagation(wrap);
+    L.DomEvent.on(btn, 'click', function(e) {
+      L.DomEvent.preventDefault(e);
+      var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      var req  = mapEl.requestFullscreen || mapEl.webkitRequestFullscreen;
+      if (fsEl) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+      if (mapEl.classList.contains('vp-map-max')) { vpSetMaximized(false); return; }
+      if (!req) { vpSetMaximized(true); return; }
+      var p = req.call(mapEl);
+      if (p && p.catch) p.catch(function() { vpSetMaximized(true); });
+      // Some embedded browsers neither grant nor refuse the request: fall back after a moment.
+      setTimeout(function() {
+        if (!(document.fullscreenElement || document.webkitFullscreenElement)) vpSetMaximized(true);
+      }, 1500);
+    });
+    return wrap;
+  };
+  fsControl.addTo(map);
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(function(ev) {
+    document.addEventListener(ev, function() {
+      if (document.fullscreenElement || document.webkitFullscreenElement) mapEl.classList.remove('vp-map-max');
+      map.invalidateSize();
+    });
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && mapEl.classList.contains('vp-map-max')) vpSetMaximized(false);
+  });
+})();
+
 // --- Table ---
 var vpSortCol = -1, vpSortAsc = true;
 var vpSelectedRow = null, vpSelectedMarker = null;
@@ -255,10 +305,9 @@ function vpSort(col) {
   else { vpSortCol = col; vpSortAsc = true; }
 
   // update arrows
-  for (var i = 0; i < 7; i++) {
-    var el = document.getElementById('vp-arr-' + i);
-    el.textContent = i === col ? (vpSortAsc ? ' ▲' : ' ▼') : '';
-  }
+  document.querySelectorAll('#vp-table .sort-arrow').forEach(function(el) {
+    el.textContent = el.id === 'vp-arr-' + col ? (vpSortAsc ? ' ▲' : ' ▼') : '';
+  });
 
   var sorted = vpSites.map(function(s, i) {
     var copy = s.slice(); copy._origIdx = i; return copy;
