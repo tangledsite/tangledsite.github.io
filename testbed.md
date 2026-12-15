@@ -34,7 +34,7 @@ either operational or being installed.
 <style>
 .badge-vultr    { background-color:#007bff;color:white;padding:2px 8px;border-radius:4px;font-size:.85em; }
 .badge-melbicom { background-color:#e67e22;color:white;padding:2px 8px;border-radius:4px;font-size:.85em; }
-.badge-both     { background-color:#6f42c1;color:white;padding:2px 8px;border-radius:4px;font-size:.85em; }
+.badge-cybera   { background-color:#28a745;color:white;padding:2px 8px;border-radius:4px;font-size:.85em; }
 .vp-table { border-collapse:collapse;width:100%;font-size:.92em; }
 .vp-table th { border-bottom:2px solid #ddd;padding:6px 10px;cursor:pointer;user-select:none;white-space:nowrap; }
 .vp-table th:hover { background:#f5f5f5; }
@@ -47,7 +47,7 @@ either operational or being installed.
 <p style="margin-top:.5em;">
   <span class="badge-vultr">Vultr</span>&nbsp;
   <span class="badge-melbicom">Melbicom</span>&nbsp;
-  <span class="badge-both">Vultr + Melbicom</span>
+  <span class="badge-cybera">Cybera (AS15296)</span>&nbsp;
   &nbsp;—&nbsp; Click a column header to sort. Click a row to highlight it on the map.
 </p>
 
@@ -78,6 +78,7 @@ either operational or being installed.
          <li><a href="http://www.isi.edu/home" target="_blank">USC/Information Sciences Institute</a></li>
          <li><a href="https://www.dk-hostmaster.dk/english" target="_blank">DK Hostmaster</a></li>
          <li><a href="https://www.sidnlabs.nl" target="_blank">SIDN Labs</a></li>
+         <li><a href="https://www.cybera.ca/" target="_blank">Cybera</a> (AS15296)</li>
      </ul>
      <br>
      We are also thankful to Nat Morris and John Heidemann for their support.
@@ -145,17 +146,19 @@ var vpSites = [
   ["li-vil", "Vilnius",      "Lithuania",     "Europe",         54.6892,  25.2800, "Melbicom"],
   ["la-rig", "Riga",         "Latvia",        "Europe",         56.9460,  24.1059, "Melbicom"],
   ["de-fra", "Frankfurt",    "Germany",       "Europe",         50.1109,   8.6820, "Melbicom"],
-  ["ru-mos", "Moscow",       "Russia",        "Europe",         55.7523,  37.6155, "Melbicom"],
-  ["nl-ams", "Amsterdam",    "Netherlands",   "Europe",         52.3785,   4.8998, "Melbicom"]
+  ["fr-mrs", "Marseille",    "France",        "Europe",         43.2965,   5.3698, "Melbicom"],
+  ["nl-ams", "Amsterdam",    "Netherlands",   "Europe",         52.3785,   4.8998, "Melbicom"],
+  ["ca-yyc", "Calgary",      "Canada",        "North America",  51.0447,-114.0719, "Cybera"],
+  ["ca-yeg", "Edmonton",     "Canada",        "North America",  53.5461,-113.4938, "Cybera"]
 ];
 
-// --- Detect dual-provider cities (same lat/lon in both Vultr and Melbicom) ---
+// --- Group sites sharing a city, so a popup lists every provider there ---
 function coordKey(s) { return s[4].toFixed(4) + ',' + s[5].toFixed(4); }
-var coordProviders = {};
+var sitesByCoord = {};
 vpSites.forEach(function(s) {
   var k = coordKey(s);
-  if (!coordProviders[k]) coordProviders[k] = [];
-  if (coordProviders[k].indexOf(s[6]) === -1) coordProviders[k].push(s[6]);
+  if (!sitesByCoord[k]) sitesByCoord[k] = [];
+  sitesByCoord[k].push(s);
 });
 
 // --- Map ---
@@ -167,23 +170,18 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
 
 var styleVultr   = {radius:7, fillColor:'#007bff', color:'#0056b3', weight:1, opacity:1, fillOpacity:.85};
 var styleMelbi   = {radius:7, fillColor:'#e67e22', color:'#b35700', weight:1, opacity:1, fillOpacity:.85};
-var styleBoth    = {radius:7, fillColor:'#6f42c1', color:'#4a2880', weight:1, opacity:1, fillOpacity:.85};
+var styleCybera  = {radius:7, fillColor:'#28a745', color:'#1e7e34', weight:1, opacity:1, fillOpacity:.85};
 var styleHighlit = {radius:9, fillColor:'#ffc107', color:'#856404', weight:2, opacity:1, fillOpacity:1};
 
-// One marker per unique lat/lon; dual-provider coords get purple marker
-var markerByCoord = {};
-var vpMarkers = vpSites.map(function(s, i) {
-  var k = coordKey(s);
-  if (!markerByCoord[k]) {
-    var isDual = coordProviders[k].length > 1;
-    var style  = isDual ? styleBoth : (s[6] === 'Vultr' ? styleVultr : styleMelbi);
-    var provLabel = isDual ? 'Vultr + Melbicom' : s[6];
-    var m = L.circleMarker([s[4], s[5]], style).addTo(map);
-    m.bindPopup('<b>' + s[1] + ', ' + s[2] + '</b><br>' + s[0] + ' &mdash; ' + provLabel);
-    m._vpOrigStyle = style;
-    markerByCoord[k] = m;
-  }
-  return markerByCoord[k];
+// One marker per site, coloured by its provider
+var providerStyle = {Vultr: styleVultr, Melbicom: styleMelbi, Cybera: styleCybera};
+var vpMarkers = vpSites.map(function(s) {
+  var style = providerStyle[s[6]];
+  var m = L.circleMarker([s[4], s[5]], style).addTo(map);
+  var lines = sitesByCoord[coordKey(s)].map(function(o) { return o[0] + ' &mdash; ' + o[6]; });
+  m.bindPopup('<b>' + s[1] + ', ' + s[2] + '</b><br>' + lines.join('<br>'));
+  m._vpOrigStyle = style;
+  return m;
 });
 
 var legend = L.control({position:'bottomright'});
@@ -193,7 +191,7 @@ legend.onAdd = function() {
   d.innerHTML =
     '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#007bff;margin-right:6px;vertical-align:middle;"></span>Vultr<br>' +
     '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#e67e22;margin-right:6px;vertical-align:middle;"></span>Melbicom<br>' +
-    '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#6f42c1;margin-right:6px;vertical-align:middle;"></span>Vultr + Melbicom';
+    '<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#28a745;margin-right:6px;vertical-align:middle;"></span>Cybera (AS15296)';
   return d;
 };
 legend.addTo(map);
@@ -208,12 +206,9 @@ function vpRender(data) {
   data.forEach(function(s, i) {
     var tr = document.createElement('tr');
     tr.dataset.idx = s._origIdx;
-    var isDual = coordProviders[coordKey(s)].length > 1;
-    var badge = isDual
-      ? '<span class="badge-both">Vultr + Melbicom</span>'
-      : (s[6] === 'Vultr'
-          ? '<span class="badge-vultr">Vultr</span>'
-          : '<span class="badge-melbicom">Melbicom</span>');
+    var badge = {Vultr:    '<span class="badge-vultr">Vultr</span>',
+                 Melbicom: '<span class="badge-melbicom">Melbicom</span>',
+                 Cybera:   '<span class="badge-cybera">Cybera</span>'}[s[6]];
     tr.innerHTML =
       '<td>' + s[0] + '</td>' +
       '<td>' + s[1] + '</td>' +
@@ -238,6 +233,7 @@ function vpRowClick(tr) {
   var marker = vpMarkers[idx];
   vpSelectedMarker = marker;
   marker.setStyle(styleHighlit);
+  marker.bringToFront();
   map.setView(marker.getLatLng(), Math.max(map.getZoom(), 4), {animate: true});
   marker.openPopup();
 }
