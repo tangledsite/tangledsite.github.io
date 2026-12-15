@@ -2,6 +2,11 @@
 layout: page
 title: Papers
 ---
+Tom Simon, Eric Lanfer, Till Zimmermann, Remi Hendriks, Oliver Gasser, and Nils Aschenbruck.
+**A First Look at Starlink's Geofeeds: On Discrepancies between Feeds and Routing.**
+New Directions in IP Geolocation Workshop (NewGeo), Karlsruhe, Germany, 2026.
+[<img src="/img/pdf.png">](https://olivergasser.net/papers/simon2026first.pdf)
+
 Remi Hendriks, Matthew Luckie, Mattijs Jonker, Raffaele Sommese, and Roland van Rijswijk-Deij.
 **LACeS: An Open, Fast, Responsible and Efficient Longitudinal Anycast Census System.**
 ACM Internet Measurement Conference (IMC), 2025. (**Best Student Paper Award**)
@@ -29,6 +34,23 @@ Bernhard Degen, Mattijs Jonker, Roland van Rijswijk-Deij, and Raffaele Sommese.
 **An Empirical Characterization of Anycast Convergence Time.**
 Applied Networking Research Workshop (ANRW), 2024.
 [<img src="/img/doi.png">](https://doi.org/10.1145/3673422.3674890)
+
+Minyuan Zhou, Xiao Zhang, Shuai Hao, Xiaowei Yang, Jiaqi Zheng, Guihai Chen, and Wanchun Dou.
+**Regional IP Anycast: Deployments, Performance, and Potentials.**
+ACM SIGCOMM, New York, USA, 2023.
+[<img src="/img/pdf.png">](https://shhaos.github.io/papers/sigcomm23-regionalanycast.pdf)
+[<img src="/img/doi.png">](https://doi.org/10.1145/3603269.3604846)
+
+Leandro M. Bertholdo, Sandro L. A. Ferreira, João M. Ceron, Lisandro Z. Granville, Ralph Holz, and Roland van Rijswijk-Deij.
+**On the Asymmetry of Internet eXchange Points: Why Should IXPs and CDNs Care?**
+International Conference on Network and Service Management (CNSM), Thessaloniki, Greece, 2022.
+[<img src="/img/pdf.png">](https://dl.ifip.org/db/conf/cnsm/cnsm2022/09.pdf)
+[<img src="/img/doi.png">](https://doi.org/10.23919/CNSM55787.2022.9964817)
+
+A S M Rizvi, Leandro M. Bertholdo, João M. Ceron, and John Heidemann.
+**Anycast Agility: Network Playbooks to Fight DDoS.**
+31st USENIX Security Symposium, Boston, USA, 2022.
+[<img src="/img/pdf.png">](https://www.usenix.org/system/files/sec22-rizvi.pdf)
 
 **Forecasting the Impact of IXP Outages Using Anycast**
 Leandro M. Bertholdo (University of Twente), Joao M. Ceron (SIDN Labs), Lisandro Zambenedetti Granville (Federal University of Rio Grande do Sul), Roland van Rijswijk-Deij (University of Twente)
